@@ -3,7 +3,7 @@
 %
 % Figure 1: PSD of q from the data, of the Bayesian model prediction q_BI
 %           and of the kernel part q_kernel = q - q_BI
-% Figure 2: AC and PSD of q_kernel with two fitted kernels (cf. Zimmermann Fig. 6)
+% Figure 2: AC and PSD of q_kernel with the fitted high-pass x low-pass kernel
 
 %% Load data
 ptd = 'data/Laminar/';
@@ -57,33 +57,24 @@ nOverlap = round(0.661*nWelch);
 Puu = pwelch(u_full, win, nOverlap, nWelch, fs);
 f_cut = f(find(cumsum(Puu)/sum(Puu) >= 0.999, 1, 'first'));
 
-%% Step 2: kernel fitted to q_kernel (based on Zimmermann et al.)
-% Two kernels:
-%   1: Matern(3/2) x cos                  -> low-pass with one peak (Zimmermann Eq. 17)
-%      parameters sigma^2, l, f_c
-%   2: Matern(3/2) + Matern(3/2) x cos    -> broad low-pass plus a separate narrow peak
-%      parameters sigma_1^2, l_1 (low-pass), sigma_2^2, l_2, f_c (peak)
-% Both kernels are multiplied by a low-pass at the cutoff frequency of the forcing,
-% 1/(1 + (f/f_cut)^(2n)), because q_kernel = q - h*u has no energy where u has none.
-% The order n is fitted.
-% A high-pass (Zimmermann Eq. 19) is left out: the PSD of q_kernel is flat at low f.
-% Fitted with the Whittle likelihood (Zimmermann Eq. 20) up to fFitMax.
-modelNames = {'Matern x cos x LP', 'Matern + Matern x cos, x LP'};
-fFitMax = 3000;                         % just above f_cut, below the numerical noise floor
-fitBins = f > 0 & f <= fFitMax;
+%% Step 2: kernel fitted to q_kernel (simple filters, no turbulence kernel)
+% The laminar data have no combustion noise, q_kernel is model error. Its PSD is
+% described by white noise through a high-pass and a low-pass:
+%   P(f) = A * |H_HP(f)|^2 * |H_LP(f)|^2
+%   high-pass, 1st order: |H_HP|^2 = (f/f_HP)^2 / (1 + (f/f_HP)^2)    (cf. Zimmermann Eq. 19)
+%   low-pass,  2nd order: |H_LP|^2 = 1 / (1 + (f/f_LP)^2)^2           (slope f^-4 as q_kernel)
+% Parameters: the two cutoff frequencies f_HP, f_LP, plus the amplitude A as for
+% every kernel (sigma^2 = integral of P).
+% Fitted with the Whittle likelihood (Zimmermann Eq. 20) up to the cutoff
+% frequency of the forcing f_cut (above, q_kernel drops with u).
+fitBins = f > 0 & f <= f_cut;
 opts = optimset('Display', 'off', 'MaxFunEvals', 4e4, 'MaxIter', 4e4, 'TolX', 1e-8, 'TolFun', 1e-8);
-starts = {log([var(qK); T_c/3; 400; 10]), ...                    % model 1: [sigma^2; l; f_c; n]
-          log([repmat([var(qK)/2; T_c/6; var(qK)/2], 1, 3); [0.5 1 2]*T_c; 420 420 420; 10 10 10])}; % model 2: [sigma_1^2; l_1; sigma_2^2; l_2; f_c; n]
-thK = cell(1, 2);
-for model = 1:2
-    whittle = @(th) sum(log(kernelPSD(f(fitBins), th, model, f_cut)) ...
-        + Pkk(fitBins)./kernelPSD(f(fitBins), th, model, f_cut));
-    th0 = starts{model};
-    best = inf;
-    for j = 1:size(th0, 2)              % a few starts for the peak width
-        [th, val] = fminsearch(whittle, th0(:,j), opts);
-        if val < best, best = val; thK{model} = th; end
-    end
+whittle = @(th) sum(log(kernelPSD(f(fitBins), th)) + Pkk(fitBins)./kernelPSD(f(fitBins), th));
+starts = log([repmat(median(Pkk(f > 0 & f < 300)), 1, 3); 10 50 200; 400 400 400]);   % [A; f_HP; f_LP]
+best = inf;
+for j = 1:size(starts, 2)               % a few starts for the high-pass
+    [th, val] = fminsearch(whittle, starts(:,j), opts);
+    if val < best, best = val; thK = th; end
 end
 
 % autocorrelation of q_kernel and of the kernels (inverse Fourier transform of the PSD)
@@ -94,11 +85,9 @@ acK = acK(lags >= 0);
 tLag = (0:nLag)'/fs;
 tAC = linspace(0, lagMax*T_c, 300)';
 fInt = (0:1:5e4)';                      % frequency grid for the inverse transform
-acModel = zeros(numel(tAC), 2);
-for model = 1:2
-    Pint = kernelPSD(fInt, thK{model}, model, f_cut);
-    acModel(:,model) = cos(2*pi*tAC*fInt') * Pint / sum(Pint);
-end
+Pint = kernelPSD(fInt, thK);
+acModel = cos(2*pi*tAC*fInt') * Pint / sum(Pint);
+sigma2K = sum(Pint)*(fInt(2) - fInt(1));   % variance of the kernel
 
 %% Plots
 red   = [0.85 0.10 0.10];
@@ -119,54 +108,31 @@ xlabel('f [Hz]'); ylabel('PSD [Hz^{-1}]'); xlim(fLim); ylim([1e-18 1e-4]); grid 
 legend([p1 p2 p3], 'q_{CFD} (data)', sprintf('q_{BI} (%d Gaussian pulses)', nPulse), ...
     'q_{kernel} = q_{CFD} - q_{BI}', 'location', 'southwest')
 
-% Kernel fits: AC (top) and PSD (bottom), cf. Zimmermann Fig. 6
+% Kernel fit: AC (top) and PSD (bottom)
+p = exp(thK);
+parText = sprintf('HP x LP: f_{HP} = %.0f Hz, f_{LP} = %.0f Hz, \\sigma^2 = %.1e', p(2), p(3), sigma2K);
 figure(2); clf
-for model = 1:2
-    p = exp(thK{model});
-    if model == 1
-        parText = sprintf('\\sigma^2 = %.1e, l = %.2f T_c, f_c = %.0f Hz, n = %.1f', p(1), p(2)/T_c, p(3), p(4));
-    else
-        parText = sprintf('\\sigma_1^2 = %.1e, l_1 = %.2f T_c, \\sigma_2^2 = %.1e, l_2 = %.2f T_c, f_c = %.0f Hz, n = %.1f', ...
-            p(1), p(2)/T_c, p(3), p(4)/T_c, p(5), p(6));
-    end
+subplot(2, 1, 1)
+plot(tLag/T_c, acK, 'color', blue, 'lineWidth', 1.2); hold on
+plot(tAC/T_c, acModel, 'color', red, 'lineWidth', 1.5);
+yline(0, 'k:');
+xlabel('\tau/T_c [-]'); ylabel('AC [-]'); xlim([0 lagMax]); ylim([-0.6 1]); grid on
 
-    subplot(2, 2, model)
-    plot(tLag/T_c, acK, 'color', blue, 'lineWidth', 1.2); hold on
-    plot(tAC/T_c, acModel(:,model), 'color', red, 'lineWidth', 1.5);
-    yline(0, 'k:');
-    xlabel('\tau/T_c [-]'); ylabel('AC [-]'); xlim([0 lagMax]); ylim([-0.6 1]); grid on
-    title(modelNames{model})
+subplot(2, 1, 2)
+patchCI(f(ok), PkkCI(ok,:), blue); hold on
+p1 = loglog(f(ok), Pkk(ok), 'color', blue, 'lineWidth', 1.2);
+p2 = loglog(f(ok), kernelPSD(f(ok), thK), 'color', red, 'lineWidth', 1.5);
+xline(f_cut, 'k--');
+set(gca, 'xScale', 'log', 'yScale', 'log');
+xlabel('f [Hz]'); ylabel('PSD [Hz^{-1}]'); xlim(fLim); ylim([1e-14 1e-7]); grid on
+legend([p1 p2], 'q_{kernel}', parText, 'location', 'southwest')
 
-    subplot(2, 2, model + 2)
-    patchCI(f(ok), PkkCI(ok,:), blue); hold on
-    p1 = loglog(f(ok), Pkk(ok), 'color', blue, 'lineWidth', 1.2);
-    p2 = loglog(f(ok), kernelPSD(f(ok), thK{model}, model, f_cut), 'color', red, 'lineWidth', 1.5);
-    xline(f_cut, 'k--');
-    set(gca, 'xScale', 'log', 'yScale', 'log');
-    xlabel('f [Hz]'); ylabel('PSD [Hz^{-1}]'); xlim(fLim); ylim([1e-14 1e-7]); grid on
-    legend([p1 p2], 'q_{kernel}', parText, 'location', 'southwest', 'fontSize', 7)
-end
-
-function P = kernelPSD(f, th, model, fLP)
-    % One-sided PSD [1/Hz] of the kernel, times a low-pass of order n at fLP.
-    %   model 1: th = log [sigma^2; l; f_c; n]
-    %   model 2: th = log [sigma_1^2; l_1; sigma_2^2; l_2; f_c; n]
+function P = kernelPSD(f, th)
+    % One-sided PSD [1/Hz] of white noise through a 1st-order high-pass and a
+    % 2nd-order low-pass, th = log [A; f_HP; f_LP].
     p = exp(th);
-    if model == 1
-        P = maternCosPSD(f, p(1), p(2), p(3));
-    else
-        P = maternCosPSD(f, p(1), p(2), 0) + maternCosPSD(f, p(3), p(4), p(5));
-    end
-    P = P ./ (1 + (f/fLP).^(2*p(end)));         % low-pass at the cutoff frequency of u
-end
-
-function P = maternCosPSD(f, s2, l, fc)
-    % One-sided PSD [1/Hz] of s2*(1 + sqrt(3)|tau|/l)*exp(-sqrt(3)|tau|/l)*cos(2*pi*fc*tau).
-    lam = sqrt(3)/l;
-    S = @(w) 4*lam^3 ./ (lam^2 + w.^2).^2;      % Matern(3/2) with unit variance
-    w  = 2*pi*f;
-    wc = 2*pi*fc;
-    P = 2*s2*0.5*(S(w - wc) + S(w + wc));       % x cos(omega_c tau) shifts the spectrum
+    x = (f/p(2)).^2;
+    P = p(1) * x./(1 + x) ./ (1 + (f/p(3)).^2).^2;
 end
 
 function patchCI(x, ci, colour)
