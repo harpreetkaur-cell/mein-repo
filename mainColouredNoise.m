@@ -40,7 +40,7 @@ q_full = (q_full - mean(q_full))/mean(q_full);
 config = loadDefaultConfig();
 config.preproc.DSmode = 'rate';
 config.preproc.DSvalue = 3e-4;
-config.model.commonDataRange = false; % Rank all model orders on the same data
+config.model.commonDataRange = true; % Rank all model orders on the same data
 
 % Frequencies for the FTF
 f = linspace(0,1000);

@@ -54,11 +54,7 @@ function [bMAP,CbMAP,hMAP,Ce,logML,logOF,logBFL] = estimatePosterior(signals,bp,
 
     % Set initial uncertainty
     if inferNoise
-        if strcmp(config.noise.kernel, 'maternCos')
-            Ce0 = 1;      % coloured noise: Ce is a correction factor of the kernel
-        else
-            Ce0 = 1e-4;   % white noise: Ce is the noise variance
-        end
+        Ce0 = 1e-4;
     else
         Ce0 = dataVariance;
     end

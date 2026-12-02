@@ -1,8 +1,8 @@
-function [L, K] = buildNoiseCholesky(sig, fsFine, config, th)
-% Cholesky factor L (K = L*L') of the noise covariance matrix K on the valid
+function [L, K] = buildNoiseCholesky(sig, fsFine, config, kp)
+% Cholesky factor L (K = L*L') of the noise correlation matrix K on the valid
 % part of the coarse grid. The entries of K follow from the kernel
-%   k(tau) = s1*Matern(tau; l1) + s2*Matern(tau; l2)*cos(2*pi*fc*tau)   (Matern 3/2)
-% as K_ij = k(t_i - t_j). Since the signals are down-sampled with an
+%   k(tau) = [Matern(tau; l1) + rho*Matern(tau; l2)*cos(2*pi*fc*tau)] / (1 + rho)   (Matern 3/2)
+% as K_ij = k(t_i - t_j), with k(0) = 1 (noise covariance Ce*K). Since the signals are down-sampled with an
 % anti-aliasing filter (resample in prepareSignals), k is evaluated from its
 % PSD times the filter response |H_aa|^2 (Wiener-Khinchin).
 %
@@ -10,17 +10,17 @@ function [L, K] = buildNoiseCholesky(sig, fsFine, config, th)
 %   sig    - signals.time_domain.coarse from prepareSignals.
 %   fsFine - Original sampling frequency in Hz.
 %   config - Configuration struct (uses config.noise).
-%   th     - Optional kernel parameters (log space) [s1 l1 s2 l2 fc];
+%   kp     - Optional kernel parameters (log space) [l1 rho l2 fc];
 %            default: prior mean config.noise.mu.
 %
 % Outputs:
 %   L      - Lower Cholesky factor of K [Nd x Nd], K = L*L'.
-%   K      - Noise covariance matrix [Nd x Nd] (without Ce).
+%   K      - Noise correlation matrix [Nd x Nd] (diagonal 1, without Ce).
 
     if nargin < 4
-        th = config.noise.mu;
+        kp = config.noise.mu;
     end
-    p  = exp(th);
+    p  = exp(kp);
     Nd = numel(sig.valid);
     dt = sig.dt;
 
@@ -35,10 +35,12 @@ function [L, K] = buildNoiseCholesky(sig, fsFine, config, th)
         H2 = ones(size(f));
     end
 
-    % Kernel at the lags of the grid: k(tau) = int P(f) |H_aa(f)|^2 cos(2 pi f tau) df
-    P   = maternCosPSD(f, p(1), p(2), 0) + maternCosPSD(f, p(3), p(4), p(5));
+    % Kernel at the lags of the grid
+    P   = maternCosPSD(f, 1, p(1), 0) + maternCosPSD(f, p(2), p(3), p(4));
     tau = (0:Nd-1) * dt;
+    % Back to time-domain
     c   = cos(2*pi*f*tau)' * (P .* H2 * df);
+    c   = c / c(1);       % k(0) = 1: K is a correlation matrix, Ce the total noise variance
 
     % K_ij = k(|i-j| dt) is a Toeplitz matrix
     K = toeplitz(c);

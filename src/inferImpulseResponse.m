@@ -60,6 +60,30 @@ if config.model.commonDataRange
     T_hCommon = max(t_maxAll) * T_c;
 end
 
+% Coloured noise: kernel parameters kp inferred once with config.noise.orderKp
+% pulses (alternately with pulses and Ce until kp converges), then fixed for all model orders
+fs = 1/mean(diff(t));
+kp = config.noise.mu;
+if strcmp(config.noise.kernel, 'maternCos')
+    [bpK,CbK,~,t_maxK] = generatePrior(config.noise.orderKp,T_c,config);
+    T_hK = t_maxK * T_c;
+    if config.model.commonDataRange
+        T_hK = T_hCommon;
+    end
+    sigK = prepareSignals(u, q, fs, T_hK, config);
+    for it = 1:10                                      % safety limit, normally converges earlier
+        sigK.time_domain.coarse.noiseChol = buildNoiseCholesky(sigK.time_domain.coarse, fs, config, kp);
+        fprintf('Kernel parameters with %d delays (run %d): \n', config.noise.orderKp, it)
+        [bK,~,~,CeK] = estimatePosterior(sigK, bpK, CbK, T_c, config);
+        kpNew = optimizeNoiseKernel(sigK, bK, CeK, kp, T_c, config, fs);
+        converged = max(abs(kpNew - kp)) < 1e-2;       % no kernel parameter changes by more than ~1 %
+        kp = kpNew;
+        if converged && it > 1
+            break
+        end
+    end
+end
+
 for n = 1:Nmod
     order = modelOrders(n);
     % Generate prior
@@ -73,9 +97,9 @@ for n = 1:Nmod
     fs = 1/mean(diff(t));
     signals = prepareSignals(u, q, fs, T_h, config);
 
-    % Bereitstellung von coloured noise model Matrix K
+    % Coloured noise: correlation matrix K with the kernel parameters kp (fixed for all model orders)
     if strcmp(config.noise.kernel, 'maternCos')
-        signals.time_domain.coarse.noiseChol = buildNoiseCholesky(signals.time_domain.coarse, fs, config);
+        signals.time_domain.coarse.noiseChol = buildNoiseCholesky(signals.time_domain.coarse, fs, config, kp);
     end
 
     % Call estimate posterior function, which minimizes the negative log posterior and then expands around the MAP estimate
@@ -133,6 +157,10 @@ posterior.Ca = Ca;
 posterior.b = bMAP;
 posterior.Cb = CbMAP;
 posterior.Ce = Ce;
+
+if strcmp(config.noise.kernel, 'maternCos')
+    posterior.noiseKp = exp(kp);   % inferred [l1 rho l2 fc], the same for all model orders
+end
 
 if config.inference.runMCMC
     % Run MCMC for the best model

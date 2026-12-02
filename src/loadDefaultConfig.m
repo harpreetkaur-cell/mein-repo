@@ -21,13 +21,15 @@ config.prior.sig = [1.0, 0.5,  0.5];
 
 % Prior noise variance kernel parameter settings
 % 'white'     K = I (original framework)
-% 'maternCos' K_ij = k(t_i - t_j) with
-%  k(tau) = s1*Matern(tau; l1) + s2*Matern(tau; l2)*cos(2*pi*fc*tau), (Matern 3/2)
+% 'maternCos' covariance Ce*K, K_ij = k(t_i - t_j) with k(0) = 1 and
+%  k(tau) = [Matern(tau; l1) + rho*Matern(tau; l2)*cos(2*pi*fc*tau)] / (1 + rho), (Matern 3/2)
 config.noise.kernel = 'white';
 
-% Prior settings          s1         l1        s2        l2      fc
-config.noise.mu  = log([4.31e-4,  0.662e-3, 3.67e-5,  0.710e-3, 396]);
-config.noise.sig =     [0.5,      0.2,      0.5,      0.5,      0.3];
+config.noise.orderKp = 3;   % model order used to infer the kernel parameters (then fixed for all model orders)
+
+% Prior settings           l1    rho = s2/s1       l2       fc
+config.noise.mu  = log([0.662e-3,  0.085,       0.710e-3,  396]);
+config.noise.sig =     [0.2,       0.7,         0.5,       0.3];
 
 % Optimizer settings
 config.optimizer.restartScaling = 10;     % numRestarts = restartScaling * numParams
