@@ -19,6 +19,16 @@ config.preproc.DSvalue = 1;
 config.prior.mu  = [0.0, 0.0, -1.8];
 config.prior.sig = [1.0, 0.5,  0.5];
 
+% Prior noise variance kernel parameter settings
+% 'white'     K = I (original framework)
+% 'maternCos' K_ij = k(t_i - t_j) with
+%  k(tau) = s1*Matern(tau; l1) + s2*Matern(tau; l2)*cos(2*pi*fc*tau), (Matern 3/2)
+config.noise.kernel = 'white';
+
+% Prior settings          s1         l1        s2        l2      fc
+config.noise.mu  = log([4.31e-4,  0.662e-3, 3.67e-5,  0.710e-3, 396]);
+config.noise.sig =     [0.5,      0.2,      0.5,      0.5,      0.3];
+
 % Optimizer settings
 config.optimizer.restartScaling = 10;     % numRestarts = restartScaling * numParams
 config.optimizer.iterationScaling = 100;  % maxIter = iterationScaling * numParams
@@ -33,6 +43,7 @@ config.optimizer.useParallel = true;
 config.model.T_h = [];   % Total length of the impulse response. Blank calculates 95% bound from prior and model size
 config.model.LFL = [];   % Low frequency limit ([] if free)
 config.model.LFL_sigma = 0.01; % Uncertainty in the low frequency limit
+config.model.commonDataRange = false; % true: all model orders are ranked on the same valid data rangeS
 
 % Inference settings
 config.inference.dataVariance = [];     % Empty to infer noise by maximizing marginal likelihood

@@ -76,9 +76,19 @@ function [J,dJ,d2J,Ce_ME,J_like,p,b_out] = calculateCost_VarPro(signals,Ce,x,bp,
         A(:,ii) = conv(u, G(:,ii), 'valid') .* dt;
     end
 
+    % Whitening: Aw = L^-1 A, qw = L^-1 q for coloured noise (unchanged for white noise)
+    sig = signals.time_domain.(dataLevel);
+    isColoured = isfield(sig, 'noiseChol');
+    if isColoured
+        L  = sig.noiseChol;
+        Aw = L \ A;  qw = L \ q;  logdetK = 2*sum(log(diag(L)));
+    else
+        Aw = A;      qw = q;      logdetK = 0;
+    end
+
     % Solve linear system for n_MAP given 
-    Hn = (A' * A) ./ Ce + invCn;
-    gn = (A' * q) ./ Ce + invCn * np;
+    Hn = (Aw' * Aw) ./ Ce + invCn;
+    gn = (Aw' * qw) ./ Ce + invCn * np;
     if isLFL
         % Include a prior on sum(n)
         Hn = Hn + (1/LFL_sigma^2);
@@ -133,12 +143,19 @@ function [J,dJ,d2J,Ce_ME,J_like,p,b_out] = calculateCost_VarPro(signals,Ce,x,bp,
     % Compute the residual discrepancy
     r = p - q;
 
+    if isColoured
+        rw   = Aw * n - qw;     % = L^-1 r
+        dpdx = L \ dpdx;
+    else
+        rw = r;
+    end
+
     % Data likelihood: 0.5 * r' * inv(Ce) * r
-    J_like = 0.5 * (r' * r) ./ Ce + 0.5 * Nd * log(2*pi*Ce);
+    J_like = 0.5 * (rw' * rw) ./ Ce + 0.5 * Nd * log(2*pi*Ce) +  0.5 * logdetK;
     J = J + J_like;
 
     % Compute gradient of cost w.r.t hrr prediction
-    pJpp = r ./ Ce; 
+    pJpp = rw ./ Ce; 
 
     % Compute gradient of cost w.r.t parameters due to residual term
     pJpx = dpdx' * pJpp;
@@ -175,5 +192,5 @@ function [J,dJ,d2J,Ce_ME,J_like,p,b_out] = calculateCost_VarPro(signals,Ce,x,bp,
     % Total effective parameters
     gamma = gamma_x + gamma_n;
 
-    Ce_ME = (r' * r) ./ (Nd - gamma);
+    Ce_ME = (rw' * rw) ./ (Nd - gamma);
 end
