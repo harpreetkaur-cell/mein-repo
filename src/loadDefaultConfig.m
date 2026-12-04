@@ -33,6 +33,7 @@ config.optimizer.useParallel = true;
 config.model.T_h = [];   % Total length of the impulse response. Blank calculates 95% bound from prior and model size
 config.model.LFL = [];   % Low frequency limit ([] if free)
 config.model.LFL_sigma = 0.01; % Uncertainty in the low frequency limit
+config.model.commonDataRange = false; % true: all model orders are ranked on the same valid data range
 
 % Inference settings
 config.inference.dataVariance = [];     % Empty to infer noise by maximizing marginal likelihood

@@ -49,12 +49,26 @@ end
 
 % For each candidate model order, estimate the posterior:
 col = getColours(1,Nmod);
+
+% Common data range: all model orders use the valid range of the longest
+% impulse response support, so that the evidence compares them on the same data
+if config.model.commonDataRange
+    t_maxAll = zeros(1, Nmod);
+    for n = 1:Nmod
+        [~,~,~,t_maxAll(n)] = generatePrior(modelOrders(n),T_c,config);
+    end
+    T_hCommon = max(t_maxAll) * T_c;
+end
+
 for n = 1:Nmod
     order = modelOrders(n);
     % Generate prior
     [bp,Cb,names{n},t_max] = generatePrior(order,T_c,config);
 
     T_h = t_max * T_c; % Longest required impulse response signal
+    if config.model.commonDataRange
+        T_h = T_hCommon;
+    end
     % Prepare the signals:
     fs = 1/mean(diff(t));
     signals = prepareSignals(u, q, fs, T_h, config);
