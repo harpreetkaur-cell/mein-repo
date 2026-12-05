@@ -60,6 +60,11 @@ if config.model.commonDataRange
     T_hCommon = max(t_maxAll) * T_c;
 end
 
+% Coloured noise: kernel parameters kp are inferred for each model order
+fs = 1/mean(diff(t));
+isColoured = ~strcmp(config.noise.kernel, 'white');
+kpAll = cell(size(modelOrders));
+
 for n = 1:Nmod
     order = modelOrders(n);
     % Generate prior
@@ -70,11 +75,28 @@ for n = 1:Nmod
         T_h = T_hCommon;
     end
     % Prepare the signals:
-    fs = 1/mean(diff(t));
     signals = prepareSignals(u, q, fs, T_h, config);
-    % Call estimate posterior function, which minimizes the negative log posterior and then expands around the MAP estimate
-    fprintf('Estimating posterior for %d delays: \n',order)
-    [bMAP{n},CbMAP{n},hMAP{n},CeMAP{n},logML(n),logOF(n),logBFL(n)] = estimatePosterior(signals, bp, Cb, T_c, config);
+
+    if isColoured
+        % Kernel parameters for this model order: alternately with pulses and Ce
+        % (estimatePosterior for fixed K, then kp for fixed pulses and Ce) until kp converges
+        kp = log(config.noise.mu.(config.noise.kernel));
+        for it = 1:10                                  % safety limit, normally converges earlier
+            signals.time_domain.coarse.noiseChol = buildNoiseCholesky(signals.time_domain.coarse, fs, config, kp);
+            fprintf('Estimating posterior for %d delays (kernel run %d): \n', order, it)
+            [bMAP{n},CbMAP{n},hMAP{n},CeMAP{n},logML(n),logOF(n),logBFL(n)] = estimatePosterior(signals, bp, Cb, T_c, config);
+            kpNew = optimizeNoiseKernel(signals, bMAP{n}, CeMAP{n}, kp, T_c, config, fs);
+            if max(abs(kpNew - kp)) < 1e-2             % kp changes by less than ~1 %: posterior above is converged
+                break
+            end
+            kp = kpNew;
+        end
+        kpAll{n} = kp;                                 % kernel parameters of the posterior of this order
+    else
+        % Call estimate posterior function, which minimizes the negative log posterior and then expands around the MAP estimate
+        fprintf('Estimating posterior for %d delays: \n',order)
+        [bMAP{n},CbMAP{n},hMAP{n},CeMAP{n},logML(n),logOF(n),logBFL(n)] = estimatePosterior(signals, bp, Cb, T_c, config);
+    end
 
     if config.diagnostics.plotCandidateHRRFit
         [~,~,~,~,~,p] = calculateCost(signals,CeMAP{n},bMAP{n},bp,Cb,T_c, config);
@@ -96,6 +118,9 @@ end
 modelRanking.logML = logML;
 modelRanking.logBFL = logBFL;
 modelRanking.logOF = logOF;
+if isColoured
+    modelRanking.noiseKp = cellfun(@exp, kpAll, 'UniformOutput', false);   % kernel parameters per model order (matern: l [s])
+end
 
 % Normalize model ranking to the most likely model
 [logMLmax,indMax] = max(logML);
@@ -127,6 +152,9 @@ posterior.Ca = Ca;
 posterior.b = bMAP;
 posterior.Cb = CbMAP;
 posterior.Ce = Ce;
+if isColoured
+    posterior.noiseKp = exp(kpAll{indMax});   % kernel parameters of the selected model order (matern: l [s])
+end
 
 if config.inference.runMCMC
     % Run MCMC for the best model
@@ -149,5 +177,3 @@ if config.inference.runMCMC
     end
 end
 end
-
-

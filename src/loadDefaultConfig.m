@@ -19,6 +19,16 @@ config.preproc.DSvalue = 1;
 config.prior.mu  = [0.0, 0.0, -1.8];
 config.prior.sig = [1.0, 0.5,  0.5];
 
+% Noise model
+% 'white'      K = I 
+% 'matern'     covariance Ce*K
+config.noise.kernel = 'white';
+
+% Gaussian prior of the kernel parameters
+% (inferred together with the pulses and Ce for each model order)
+config.noise.mu.matern  = 0.662e-3;
+config.noise.sig.matern = 0.2 * config.noise.mu.matern;
+
 % Optimizer settings
 config.optimizer.restartScaling = 10;     % numRestarts = restartScaling * numParams
 config.optimizer.iterationScaling = 100;  % maxIter = iterationScaling * numParams

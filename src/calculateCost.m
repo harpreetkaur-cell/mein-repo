@@ -87,25 +87,34 @@ function [J,dJ,d2J,Ce_ME,J_like,p] = calculateCost(signals,Ce,b,bp,Cb,T_c,config
 
     % Compute the residual discrepancy
     r = p - q;
-    
+
+    % Residual settings, rw(white) or r(coloured)
+    sig = signals.time_domain.(dataLevel);
+    if isfield(sig, 'noiseChol')
+        L = sig.noiseChol;
+        rw = L \ r;  dpdbw = L \ dpdb;  logdetK = 2*sum(log(diag(L)));
+    else
+        rw = r;      dpdbw = dpdb;      logdetK = 0;
+    end
+
     % Data likelihood: 0.5 * r' * inv(Ce) * r
-    J_like = 0.5 * (r' * r) ./ Ce; 
+    J_like = 0.5 * (rw' * rw) ./ Ce; 
     % Include the Gaussian normalization constant
-    J_like = J_like + 0.5 .* Nd .* log(2 .* pi .* Ce); 
+    J_like = J_like + 0.5 .* Nd .* log(2 .* pi .* Ce) + 0.5*logdetK; 
 
     J = J + J_like;
 
     % Compute gradient of cost w.r.t hrr prediction
-    pJpp = r ./ Ce; 
+    pJpp = rw ./ Ce; 
 
     % Compute gradient of cost w.r.t parameters due to residual term
-    pJpb_r = dpdb' * pJpp;
+    pJpb_r = dpdbw' * pJpp;
 
     % Add gradient of cost w.r.t parameters
     dJ = dJ + pJpb_r;
 
     % First order approximation of Hessian
-    d2J = d2J + invCb + (dpdb' * dpdb) ./ Ce;
+    d2J = d2J + invCb + (dpdbw' * dpdbw) ./ Ce;
 
     % -------------------------------------------------------------------------
     % Compute the measurement noise that maximizes evidence, as per MacKay
@@ -122,5 +131,5 @@ function [J,dJ,d2J,Ce_ME,J_like,p] = calculateCost(signals,Ce,b,bp,Cb,T_c,config
         X = cholR \ (cholR' \ invCb); % inv(d2J) * inv(Cb)
         gamma = Nb - trace(X); % Effective number of parameters
     end
-    Ce_ME = (r' * r) ./ (Nd - gamma);
+    Ce_ME = (rw' * rw) ./ (Nd - gamma);
 end
