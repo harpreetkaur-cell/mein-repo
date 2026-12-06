@@ -14,6 +14,12 @@ kp   = fminsearch(nlp, kp0(:), opts)';
 end
 
 function J = negLogPost(kp, r, Ce, sig, fsFine, config)
+% uniform prior: outside its upper bound the posterior is zero
+if isfield(config.noise, 'ub') && isfield(config.noise.ub, config.noise.kernel) ...
+        && any(exp(kp(:)') > config.noise.ub.(config.noise.kernel))
+    J = inf;
+    return
+end
 try
     L = buildNoiseCholesky(sig, fsFine, config, kp(:)');
 catch
@@ -23,6 +29,6 @@ end
 rw = L \ r;
 mu = config.noise.mu.(config.noise.kernel);
 sg = config.noise.sig.(config.noise.kernel);
-d  = (exp(kp(:)') - mu) ./ sg;       % Gaussian prior on l
+d  = (exp(kp(:)') - mu) ./ sg;       % Gaussian prior (sig = Inf: uniform, no contribution)
 J  = 0.5*(rw'*rw)/Ce + 0.5*numel(r)*log(2*pi*Ce) + sum(log(diag(L))) + 0.5*(d*d');
 end

@@ -2,7 +2,10 @@ function [L, K] = buildNoiseCholesky(sig, fsFine, config, kp)
 % Cholesky factor L (K = L*L') of the noise correlation matrix K on the valid
 % part of the coarse grid, K_ij = k(t_i - t_j) with k(0) = 1 (noise covariance Ce*K).
 % Kernels (config.noise.kernel):
-%   'matern'  k(tau) = Matern(tau; l)  (Matern 3/2),  kp = log(l)
+%   'matern'      k(tau) = Matern(tau; l)  (Matern 3/2),  kp = log(l)
+%   'zimmermann'  k(tau) ~ Matern(tau; l)*cos(2*pi*fc*tau) with first-order high-pass
+%                 f^2/(f^2 + fHP^2) in the PSD (Zimmermann et al. 2026, Eq. 17-19),
+%                 kp = log([l fc fHP])
 % Since the signals are down-sampled with an anti-aliasing filter (resample in
 % prepareSignals), k is evaluated from its PSD times the filter response |H_aa|^2.
 %
@@ -23,36 +26,53 @@ p  = exp(kp);
 Nd = numel(sig.valid);
 dt = sig.dt;
 
-% Frequency grid and anti-aliasing filter of resample (as in prepareSignals)
-df = 0.5;
-f  = (df/2:df:3/(2*dt))';
-if sig.ds_factor > 1
-    [~, b] = resample(zeros(100,1), 1, sig.ds_factor);
-    H2 = abs(freqz(b, 1, f, fsFine)).^2;
-    H2 = H2/H2(1);
-else
-    H2 = ones(size(f));
+% Frequency grid, anti-aliasing filter and cosine matrix depend only on the
+% grid (dt, Nd, ds_factor), not on the kernel parameters: computed once and
+% kept between calls (persistent), recomputed only when the grid changes
+persistent cache
+key = [dt, Nd, sig.ds_factor, fsFine];
+if isempty(cache) || ~isequal(cache.key, key)
+    df = 0.5;
+    f  = (df/2:df:3/(2*dt))';
+    % Anti-aliasing filter of resample (as in prepareSignals)
+    if sig.ds_factor > 1
+        [~, b] = resample(zeros(100,1), 1, sig.ds_factor);
+        H2 = abs(freqz(b, 1, f, fsFine)).^2;
+        H2 = H2/H2(1);
+    else
+        H2 = ones(size(f));
+    end
+    tau = (0:Nd-1) * dt;
+    cache.key  = key;
+    cache.f    = f;
+    cache.w    = H2 * df;                 % filter response times integration weight
+    cache.cosT = cos(2*pi*f*tau)';        % [Nd x Nf], PSD -> AC
 end
+f = cache.f;
 
-% PSD of the kernel
+% PSD of the kernel (the only part that depends on the kernel parameters)
 switch config.noise.kernel
     case 'matern'
-        P = maternPSD(f, p(1));
+        P = maternPSD(f, p(1), 0);
+    case 'zimmermann'
+        P = maternPSD(f, p(1), p(2)) .* f.^2 ./ (f.^2 + p(3)^2);
 end
 
-% Back to time domain at the lags of the grid
-tau = (0:Nd-1) * dt;
-c   = cos(2*pi*f*tau)' * (P .* H2 * df);
-c   = c / c(1);       % k(0) = 1: K is a correlation matrix, Ce the total noise variance
+% Back to time domain at the lags of the grid (Wiener-Khinchin)
+c = cache.cosT * (P .* cache.w);
+c = c / c(1);         % k(0) = 1: K is a correlation matrix, Ce the total noise variance
 
 % K_ij = k(|i-j| dt) is a Toeplitz matrix
 K = toeplitz(c);
 L = chol(K, 'lower');
 end
 
-function P = maternPSD(f, l)
-% One-sided PSD [1/Hz] of (1 + sqrt(3)|tau|/l)*exp(-sqrt(3)|tau|/l) (Matern 3/2, unit variance).
+function P = maternPSD(f, l, fc)
+% One-sided PSD [1/Hz] of (1 + sqrt(3)|tau|/l)*exp(-sqrt(3)|tau|/l)*cos(2*pi*fc*tau)
+% (Matern 3/2 with unit variance; the cosine shifts the spectrum to +-fc).
 lam = sqrt(3)/l;
+S   = @(w) 4*lam^3 ./ (lam^2 + w.^2).^2;
 w   = 2*pi*f;
-P   = 2 * 4*lam^3 ./ (lam^2 + w.^2).^2;
+wc  = 2*pi*fc;
+P   = S(w - wc) + S(w + wc);
 end

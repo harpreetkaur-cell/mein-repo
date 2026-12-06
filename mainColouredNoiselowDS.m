@@ -123,5 +123,11 @@ matern.Ce = posterior.Ce;
 matern.l = posterior.noiseKp;              % inferred length scale of the selected model order [s]
 matern.modelRanking = modelRanking;        % modelRanking.noiseKp: l for each model order
 
-% Save both results (inference takes a while)
-save(sprintf('local/colouredNoise_dt%g_n%d.mat', dtFine, nRef), 'white', 'matern', 'f', 'config');
+% Save both results (inference takes a while); -append keeps the Zimmermann
+% result of mainZimmermannlowDS in the same file
+resFile = sprintf('local/colouredNoise_dt%g_n%d.mat', dtFine, nRef);
+if isfile(resFile)
+    save(resFile, 'white', 'matern', 'f', 'config', '-append');
+else
+    save(resFile, 'white', 'matern', 'f', 'config');
+end
