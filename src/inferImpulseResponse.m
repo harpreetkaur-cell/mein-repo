@@ -81,12 +81,13 @@ for n = 1:Nmod
         % Kernel parameters for this model order: alternately with pulses and Ce
         % (estimatePosterior for fixed K, then kp for fixed pulses and Ce) until kp converges
         kp = log(config.noise.mu.(config.noise.kernel));
-        for it = 1:10                                  % safety limit, normally converges earlier
+        maxIt = 10;                                    % safety limit, normally converges earlier
+        for it = 1:maxIt
             signals.time_domain.coarse.noiseChol = buildNoiseCholesky(signals.time_domain.coarse, fs, config, kp);
             fprintf('Estimating posterior for %d delays (kernel run %d): \n', order, it)
             [bMAP{n},CbMAP{n},hMAP{n},CeMAP{n},logML(n),logOF(n),logBFL(n)] = estimatePosterior(signals, bp, Cb, T_c, config);
             kpNew = optimizeNoiseKernel(signals, bMAP{n}, CeMAP{n}, kp, T_c, config, fs);
-            if max(abs(kpNew - kp)) < 1e-2             % kp changes by less than ~1 %: posterior above is converged
+            if max(abs(kpNew - kp)) < 1e-2 || it == maxIt  % converged, or limit reached: keep the kp of this posterior
                 break
             end
             kp = kpNew;

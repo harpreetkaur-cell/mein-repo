@@ -6,6 +6,8 @@ function [L, K] = buildNoiseCholesky(sig, fsFine, config, kp)
 %   'zimmermann'  k(tau) ~ Matern(tau; l)*cos(2*pi*fc*tau) with first-order high-pass
 %                 f^2/(f^2 + fHP^2) in the PSD (Zimmermann et al. 2026, Eq. 17-19),
 %                 kp = log([l fc fHP])
+%   'maternMaternCos'  k(tau) ~ Matern(tau; l1) + rho*Matern(tau; l2)*cos(2*pi*fc*tau),
+%                 kp = log([l1 rho l2 fc])
 % Since the signals are down-sampled with an anti-aliasing filter (resample in
 % prepareSignals), k is evaluated from its PSD times the filter response |H_aa|^2.
 %
@@ -56,6 +58,8 @@ switch config.noise.kernel
         P = maternPSD(f, p(1), 0);
     case 'zimmermann'
         P = maternPSD(f, p(1), p(2)) .* f.^2 ./ (f.^2 + p(3)^2);
+    case 'maternMaternCos'
+        P = maternPSD(f, p(1), 0) + p(2) * maternPSD(f, p(3), p(4));
 end
 
 % Back to time domain at the lags of the grid (Wiener-Khinchin)

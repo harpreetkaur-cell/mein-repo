@@ -38,6 +38,14 @@ config.noise.mu.zimmermann  = [0.662e-3,      239,      4.6];
 config.noise.sig.zimmermann = [0.2*0.662e-3,  0.2*239,  Inf];   % Inf: no Gaussian prior (uniform)
 config.noise.ub.zimmermann  = [Inf,           Inf,      21.6];  % upper bound of the uniform prior
 
+% 'maternMaternCos' covariance Ce*K, k(tau) ~ Matern(tau; l1) + rho*Matern(tau; l2)*cos(2*pi*fc*tau)
+%                   (Matern 3/2, rho = s2/s1: strength of the peak relative to the broadband part)
+% Gaussian prior, mean from the fit to q_data - q_BI (dt = 0.1 ms, analyzeTurbulentForcedKernel),
+% std = 0.2 * mean (rho: 0.5 * mean, depends most on the model order)
+%                                 l1 [s]         rho        l2 [s]         fc [Hz]
+config.noise.mu.maternMaternCos  = [0.97e-3,      0.32,      0.53e-3,       593];
+config.noise.sig.maternMaternCos = [0.2*0.97e-3,  0.5*0.32,  0.2*0.53e-3,   0.2*593];
+
 % Optimizer settings
 config.optimizer.restartScaling = 10;     % numRestarts = restartScaling * numParams
 config.optimizer.iterationScaling = 100;  % maxIter = iterationScaling * numParams
