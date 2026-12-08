@@ -26,16 +26,20 @@ config.noise.kernel = 'white';
 
 % Gaussian prior of the kernel parameters
 % (inferred together with the pulses and Ce for each model order)
-config.noise.mu.matern  = 0.662e-3;
+% l: mean from the Matern fit to the unforced data (dt = 0.1 ms, analyzeTurbulentNoiseKernel),
+%    std = 0.2 * mean
+config.noise.mu.matern  = 0.7469e-3;
 config.noise.sig.matern = 0.2 * config.noise.mu.matern;
 
 % 'zimmermann' covariance Ce*K, k(tau) ~ Matern(tau; l)*cos(2*pi*fc*tau) with first-order
 %              high-pass f^2/(f^2 + fHP^2) in the PSD (Zimmermann et al. 2026, Eq. 17-19)
-% l, fc: Gaussian prior, mean from the fit to q_data - q_BI (dt = 0.1 ms), std = 0.2 * mean
+% l:     Gaussian prior, mean from the Matern fit to the unforced data (dt = 0.1 ms,
+%        analyzeTurbulentNoiseKernel), std = 0.2 * mean
+% fc:    Gaussian prior, mean from the fit to q_data - q_BI (dt = 0.1 ms), std = 0.2 * mean
 % fHP:   uniform prior U(0, 0.6/(2*pi*T_c)) = U(0, 21.6 Hz) (Zimmermann Table 1), mu = start value
-%                            l [s]          fc [Hz]   fHP [Hz]
-config.noise.mu.zimmermann  = [0.662e-3,      239,      4.6];
-config.noise.sig.zimmermann = [0.2*0.662e-3,  0.2*239,  Inf];   % Inf: no Gaussian prior (uniform)
+%                            l [s]           fc [Hz]   fHP [Hz]
+config.noise.mu.zimmermann  = [0.7469e-3,      239,      4.6];
+config.noise.sig.zimmermann = [0.2*0.7469e-3,  0.2*239,  Inf];   % Inf: no Gaussian prior (uniform)
 config.noise.ub.zimmermann  = [Inf,           Inf,      21.6];  % upper bound of the uniform prior
 
 % 'maternMaternCos' covariance Ce*K, k(tau) ~ Matern(tau; l1) + rho*Matern(tau; l2)*cos(2*pi*fc*tau)
