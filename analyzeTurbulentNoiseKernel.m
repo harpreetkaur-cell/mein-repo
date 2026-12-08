@@ -104,6 +104,9 @@ for model = 1:nModel
     end
 end
 
+% kernel parameters for the noise prior of the forced data (analyzeTurbulentForcedKernel)
+save('local/turbulentNoiseKernel.mat', 'thK', 'logEvK', 'modelNames', 'dtDS', 'nPoints');
+
 %% PSD and AC of the data and of the models
 win = blackmanharris(nWelch);
 nOverlap = round(0.661*nWelch);
