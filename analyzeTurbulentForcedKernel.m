@@ -16,25 +16,18 @@
 % contains combustion noise and model error. Here it is checked which kernel
 % describes r, so that later Ce*I can be replaced by Ce * K.
 %
-% Candidate kernels (at most 5 parameters):
-%   1: Matern(3/2), l from the unforced data      sigma^2                       (1 parameter)
-%      = combustion noise with the shape of the unforced data (noise prior)
-%   2: Matern(3/2), l free                        sigma^2, l                    (2 parameters)
-%   3: Matern(3/2) x cos                          sigma^2, l, f_c               (3 parameters)
-%      one peak (Zimmermann Eq. 17, without high-pass)
-%   4: Matern(3/2) with l from the unforced data  sigma_1^2, sigma_2^2, l_2, f_c (4 parameters)
-%      + Matern(3/2) x cos
-%      combustion noise + a separate peak for the model error
-%   5: Zimmermann kernel: Matern(3/2) x cos       sigma^2, l, f_c, f_HP         (4 parameters)
+% Candidate kernels = the kernels of the main files (at most 5 parameters):
+%   1: Matern(3/2)                                sigma^2, l                    (2 parameters)
+%      (mainColouredNoiselowDS; prior mean of l from the unforced data)
+%   2: Zimmermann kernel: Matern(3/2) x cos       sigma^2, l, f_c, f_HP         (4 parameters)
 %      with first-order high-pass (Zimmermann et al. 2026, Eq. 17-19):
 %      S = S_Matern x cos(f) * f^2/(f^2 + f_HP^2)
-%   6: Matern(3/2) + Matern(3/2) x cos            sigma_1^2, l_1, sigma_2^2, l_2, f_c (5 parameters)
-%      broadband part with free length scale + a separate peak
-%   7: Matern(3/2), l from the unforced data      sigma_1^2, sigma_2^2, l_2, f_c, f_HP (5 parameters)
-%      + Zimmermann kernel
+%      (mainZimmermannlowDS; prior mean of l from the unforced data)
+%   3: Matern(3/2) + Matern(3/2) x cos            sigma_1^2, l_1, sigma_2^2, l_2, f_c (5 parameters)
+%      broadband part + a separate peak
+%      (mainMaternCoslowDS; all parameters from the residual q_data - q_BI)
 %
-% Figures 1 and 2 show the Matern kernel (2), the Zimmermann kernel (5) and the
-% kernel with the highest evidence among the other candidates.
+% Figures 1 and 2 show all three kernels.
 %
 % The down-sampling of the inference (resample in src/prepareSignals) applies an
 % anti-aliasing low-pass |H_aa|^2 to the data. It is included in the kernel model
@@ -80,8 +73,7 @@ config.preproc.DSvalue = dtFine;
 nWelch   = round(128*dtRef/dtFine);    % Welch segment length: same frequency resolution as for dt = 0.3 ms
 lagMax   = 3;                          % maximum lag of the AC in units of T_c
 priorStd = 2;                          % prior std of the log kernel parameters
-modelNames = {'Matern (l unforced)', 'Matern', 'Matern x cos', 'Matern (l unforced) + Matern x cos', ...
-              'Zimmermann (Matern x cos x HP)', 'Matern + Matern x cos', 'Matern (l unforced) + Zimmermann'};
+modelNames = {'Matern', 'Zimmermann (Matern x cos x HP)', 'Matern + Matern x cos'};
 
 %% White-noise inference on the first part (cached) and noise prior from the unforced data
 cacheFile = sprintf('local/turbulentPosterior_rate%g_CeInferred_common_n%d.mat', dtFine, nRef);
@@ -126,20 +118,12 @@ grid.cosMat = cos(2*pi*fInt*(0:n-1)*dt);
 grid.lUnf = lUnf;
 
 %% Kernel fits and evidence
-thRef = {log(v), ...
-         log([v; lUnf]), ...
-         log([v; T_c/4; 300]), ...
-         log([0.7*v; 0.3*v; T_c/4; 650]), ...
-         log([v; T_c/3; 3/(4*T_c); 0.2/(2*pi*T_c)]), ...       % Zimmermann Table 1 (tau_ref = T_c)
-         log([0.7*v; T_c/4; 0.3*v; T_c/4; 650]), ...
-         log([0.7*v; 0.3*v; T_c/4; 650; 0.2/(2*pi*T_c)])};
-starts = {thRef{1}, ...
-          [thRef{2}, log([v; T_c/2])], ...
-          [thRef{3}, log([v; T_c/8; 600]), log([v; T_c/2; 150])], ...
-          [thRef{4}, log([0.7*v; 0.3*v; T_c/8; 400]), log([0.7*v; 0.3*v; T_c/2; 900])], ...
-          [thRef{5}, log([v; T_c/6; 600; 50]), log([v; T_c/4; 300; 150])], ...
-          [thRef{6}, log([0.7*v; T_c/8; 0.3*v; T_c/8; 400]), log([0.7*v; T_c/2; 0.3*v; T_c/2; 900])], ...
-          [thRef{7}, log([0.7*v; 0.3*v; T_c/8; 400; 50]), log([0.7*v; 0.3*v; T_c/2; 900; 150])]};
+thRef = {log([v; lUnf]), ...                                    % l: unforced data
+         log([v; lUnf; 3/(4*T_c); 0.2/(2*pi*T_c)]), ...         % l: unforced data, f_c, f_HP: Zimmermann Table 1
+         log([0.7*v; T_c/4; 0.3*v; T_c/4; 650])};
+starts = {[thRef{1}, log([v; T_c/2])], ...
+          [thRef{2}, log([v; T_c/6; 600; 50]), log([v; T_c/4; 300; 150])], ...
+          [thRef{3}, log([0.7*v; T_c/8; 0.3*v; T_c/8; 400]), log([0.7*v; T_c/2; 0.3*v; T_c/2; 900])]};
 opts = optimset('Display', 'off', 'TolX', 1e-6, 'TolFun', 1e-6, 'MaxFunEvals', 1e4, 'MaxIter', 1e4);
 nModel = numel(modelNames);
 thK = cell(1, nModel);
@@ -161,7 +145,7 @@ end
 % noise correlation on the grid of the inference, for config.inference.noiseCorr
 % (see analyzeTurbulentColouredNoise):
 %   noiseCorr      best kernel (combustion noise + model error)
-%   noiseCorrComb  combustion noise only (model 1, shape from the unforced data)
+%   noiseCorrComb  Matern kernel (model 1)
 [~, kBest] = max(logEvK);
 gridAll = grid;
 gridAll.cosMat = cos(2*pi*fInt*(0:sig.n-1)*dt);
@@ -201,17 +185,11 @@ nameK = cell(1, nModel);
 for model = 1:nModel
     pp = exp(thK{model});
     switch model
-        case 1, nameK{1} = sprintf('Matern (l unforced = %.2f T_c): \\sigma^2 = %.1e', lUnf/T_c, pp(1));
-        case 2, nameK{2} = sprintf('Matern: \\sigma^2 = %.1e, l = %.2f T_c', pp(1), pp(2)/T_c);
-        case 3, nameK{3} = sprintf('Matern x cos: \\sigma^2 = %.1e, l = %.2f T_c, f_c = %.0f Hz', pp(1), pp(2)/T_c, pp(3));
-        case 4, nameK{4} = sprintf('Matern (l unforced) + Matern x cos: \\sigma_1^2 = %.1e, \\sigma_2^2 = %.1e, l_2 = %.2f T_c, f_c = %.0f Hz', ...
-                pp(1), pp(2), pp(3)/T_c, pp(4));
-        case 5, nameK{5} = sprintf('Zimmermann (Matern x cos x HP): \\sigma^2 = %.1e, l = %.2f T_c, f_c = %.0f Hz, f_{HP} = %.0f Hz', ...
+        case 1, nameK{1} = sprintf('Matern: \\sigma^2 = %.1e, l = %.2f T_c', pp(1), pp(2)/T_c);
+        case 2, nameK{2} = sprintf('Zimmermann (Matern x cos x HP): \\sigma^2 = %.1e, l = %.2f T_c, f_c = %.0f Hz, f_{HP} = %.0f Hz', ...
                 pp(1), pp(2)/T_c, pp(3), pp(4));
-        case 6, nameK{6} = sprintf('Matern + Matern x cos: \\sigma_1^2 = %.1e, l_1 = %.2f T_c, \\sigma_2^2 = %.1e, l_2 = %.2f T_c, f_c = %.0f Hz', ...
+        case 3, nameK{3} = sprintf('Matern + Matern x cos: \\sigma_1^2 = %.1e, l_1 = %.2f T_c, \\sigma_2^2 = %.1e, l_2 = %.2f T_c, f_c = %.0f Hz', ...
                 pp(1), pp(2)/T_c, pp(3), pp(4)/T_c, pp(5));
-        case 7, nameK{7} = sprintf('Matern (l unforced) + Zimmermann: \\sigma_1^2 = %.1e, \\sigma_2^2 = %.1e, l_2 = %.2f T_c, f_c = %.0f Hz, f_{HP} = %.0f Hz', ...
-                pp(1), pp(2), pp(3)/T_c, pp(4), pp(5));
     end
 end
 
@@ -221,16 +199,11 @@ for model = 1:nModel
     fprintf('  %-40s %d par.  %9.2f\n', modelNames{model}, numel(thK{model}), logEvK(model) - max(logEvK));
 end
 
-% plotted kernels: Matern, Zimmermann and the best of the other candidates
-kMat = 2;
-kZim = 5;
-others = setdiff(1:nModel, [kMat kZim]);
-[~, j] = max(logEvK(others));
-kFit = others(j);
-kPlot = [kMat kZim kFit];
+% plotted kernels: all three candidates
+kPlot = 1:nModel;
 colP  = [0.10 0.10 0.85; 0.85 0.10 0.10; 0.00 0.60 0.20];
 nameP = nameK(kPlot);
-nameP{3} = ['best fit: ' nameP{3}];
+legP  = modelNames(kPlot);
 for j = 1:3
     nameP{j} = sprintf('%s  (\\Delta log Ev = %.1f)', nameP{j}, logEvK(kPlot(j)) - max(logEvK));
 end
@@ -258,7 +231,7 @@ for j = 1:3
 end
 yline(0, 'k:');
 xlabel('\tau/T_c [-]'); ylabel('AC [-]'); xlim([0 lagMax]); ylim([-0.4 1]); grid on
-legend([p0 pK], [{resName}, modelNames(kPlot(1:2)), {['best fit: ' modelNames{kFit}]}], 'location', 'northeast')
+legend([p0 pK], [{resName}, legP], 'location', 'northeast')
 title(sprintf('\\Delta t = %.1f ms, n = %d (first %.3f s)', dtFine*1e3, nRef, nRaw/fs))
 
 function c = kernelCovDS(th, model, grid)
@@ -271,13 +244,9 @@ function P = kernelPSD(f, th, model, lUnf)
     % One-sided PSD [1/Hz] of the kernel for the log parameters th.
     p = exp(th);
     switch model
-        case 1, P = maternCosPSD(f, p(1), lUnf, 0);
-        case 2, P = maternCosPSD(f, p(1), p(2), 0);
-        case 3, P = maternCosPSD(f, p(1), p(2), p(3));
-        case 4, P = maternCosPSD(f, p(1), lUnf, 0) + maternCosPSD(f, p(2), p(3), p(4));
-        case 5, P = maternCosPSD(f, p(1), p(2), p(3)) .* highPass2(f, p(4));
-        case 6, P = maternCosPSD(f, p(1), p(2), 0) + maternCosPSD(f, p(3), p(4), p(5));
-        case 7, P = maternCosPSD(f, p(1), lUnf, 0) + maternCosPSD(f, p(2), p(3), p(4)) .* highPass2(f, p(5));
+        case 1, P = maternCosPSD(f, p(1), p(2), 0);
+        case 2, P = maternCosPSD(f, p(1), p(2), p(3)) .* highPass2(f, p(4));
+        case 3, P = maternCosPSD(f, p(1), p(2), 0) + maternCosPSD(f, p(3), p(4), p(5));
     end
 end
 
