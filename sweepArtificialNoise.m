@@ -27,7 +27,7 @@ nSeeds = 5;
 config = loadDefaultConfig();
 config.preproc.DSmode = 'rate';
 config.preproc.DSvalue = 3e-4;
-config.inference.dataVariance = 1e-5;
+config.inference.dataVariance = [];
 
 [bp,Cb,~,t_max] = generatePrior(2,T_c,config); 
 clean = prepareSignals(u_full, q_full, 1/mean(diff(t_full)), t_max*T_c, config);
