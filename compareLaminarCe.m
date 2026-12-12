@@ -181,22 +181,34 @@ xlabel('t/T_c [-]'); ylabel('h [s^{-1}]'); xlim([0 3]); grid on
 legend(p, [sprintf('FIR (T_{IR} = %.2f T_c)', T_IR(iBest)/T_c), names], 'location', 'northeast')
 
 % FTF gain and phase
+% thin lines with different styles, so overlapping curves stay distinguishable
+lineFIR = {'lineWidth', 1.2, 'lineStyle', '-'};
+lineDTD = {{'lineWidth', 1.2, 'lineStyle', '--'}, {'lineWidth', 1.2, 'lineStyle', ':'}};
 figure(3); clf
 subplot(2,1,1)
 p = gobjects(1, nCase+1);
-p(1) = errorpatch(fF, FIR.gain, min(FIR.gain95lo, 0.99*FIR.gain), FIR.gain95hi, 'color', blue); hold on
+p(1) = errorpatch(fF, FIR.gain, FIR.gain95lo, FIR.gain95hi, 'color', blue, 'Line', lineFIR); hold on
 for c = 1:nCase
     D = res(c).DTD;
-    p(c+1) = errorpatch(fF, D.gain, min(D.gain95lo, 0.99*D.gain), D.gain95hi, 'color', colour{c});
+    p(c+1) = errorpatch(fF, D.gain, D.gain95lo, D.gain95hi, 'color', colour{c}, 'Line', lineDTD{c});
 end
-set(gca, 'yScale', 'log');
-ylabel('Gain [-]'); xlim([0 s.fs/2]); ylim([1e-3 3]); grid on
+ylabel('Gain [-]'); xlim([0 s.fs/2]); ylim([0 inf]); grid on
 legend(p, ['FIR', names], 'location', 'northeast')
-subplot(2,1,2)
-errorpatch(fF, FIR.phase, FIR.phase95lo, FIR.phase95hi, 'color', blue); hold on
+% zoom on the decay of the gain, where the models differ
+fZoom = [300 800];
+pos = get(gca, 'Position');
+axes('Position', [pos(1)+0.33*pos(3), pos(2)+0.25*pos(4), 0.35*pos(3), 0.5*pos(4)]); box on
+errorpatch(fF, FIR.gain, FIR.gain95lo, FIR.gain95hi, 'color', blue, 'Line', lineFIR); hold on
 for c = 1:nCase
     D = res(c).DTD;
-    errorpatch(fF, D.phase, D.phase95lo, D.phase95hi, 'color', colour{c});
+    errorpatch(fF, D.gain, D.gain95lo, D.gain95hi, 'color', colour{c}, 'Line', lineDTD{c});
+end
+xlim(fZoom); ylim([0 0.15]); grid on
+subplot(2,1,2)
+errorpatch(fF, FIR.phase, FIR.phase95lo, FIR.phase95hi, 'color', blue, 'Line', lineFIR); hold on
+for c = 1:nCase
+    D = res(c).DTD;
+    errorpatch(fF, D.phase, D.phase95lo, D.phase95hi, 'color', colour{c}, 'Line', lineDTD{c});
 end
 xlabel('f [Hz]'); ylabel('Phase [rad]'); xlim([0 s.fs/2]); grid on
 

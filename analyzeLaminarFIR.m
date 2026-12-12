@@ -105,11 +105,9 @@ legend([p1 p2], sprintf('FIR (T_{IR} = %.2f T_c)', T_IR(iBest)/T_c), ...
 % FTF gain and phase (cf. Zimmermann Fig. 10)
 figure(3); clf
 subplot(2,1,1)
-% lower bounds kept positive for the log axis
-p1 = errorpatch(f, FIR.gain, min(FIR.gain95lo, 0.99*FIR.gain), FIR.gain95hi, 'color', blue); hold on
-p2 = errorpatch(f, DTD.gain, min(DTD.gain95lo, 0.99*DTD.gain), DTD.gain95hi, 'color', red);
-set(gca, 'yScale', 'log');
-ylabel('Gain [-]'); xlim([0 s.fs/2]); ylim([1e-3 3]); grid on
+p1 = errorpatch(f, FIR.gain, FIR.gain95lo, FIR.gain95hi, 'color', blue); hold on
+p2 = errorpatch(f, DTD.gain, DTD.gain95lo, DTD.gain95hi, 'color', red);
+ylabel('Gain [-]'); xlim([0 s.fs/2]); ylim([0 inf]); grid on
 legend([p1 p2], 'FIR', sprintf('Gaussian pulses (%d)', nPulse), 'location', 'northeast')
 subplot(2,1,2)
 errorpatch(f, FIR.phase, FIR.phase95lo, FIR.phase95hi, 'color', blue); hold on
